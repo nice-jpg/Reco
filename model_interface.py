@@ -72,6 +72,7 @@ class PageSession:
         self._next_id = max(bundle.presentation.regions) + 1
         self.last_change_root = None
         self.last_changes = []
+        self.last_sync_stats = {}
         self.handlers = {"page_view": bundle.view, "page_catalog": bundle.catalog,
                          "page_read": bundle.read, "page_node": bundle.node,
                          "update_aaid": self.update_aaid, "select_aaid": self.select_aaid,

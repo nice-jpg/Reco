@@ -149,6 +149,11 @@ ratio = old.update_ratio(12)
 
 也可使用 `PageSession.build_tree(xml)`、`old.sync(new)`。build_tree/sync 是宿主 Python 接口；模型工具新增 update_ratio。sync 返回包含全部变化的最小子树根节点详情，完整区域可再用 page_view 读取。没有变化时返回 None；对应根 ID 保存在 old.last_change_root，深度优先变化记录保存在 old.last_changes。
 
+同步同时保留宿主侧只读 `old.last_sync_stats`，按当前公开 ID 提供自身变化、子树变化数量、比较节点数和父子关系。
+自身变化不包含后代摘要的变化；比较节点数包含删除，替换按旧、新子树的较大规模计数。
+新增和替换子树标记为整体，删除数量归属仍存在的父节点。这些统计不进入模型工具 schema 或消息，
+不改变 `sync()` 返回值、`update_ratio` 的原有计算方式和别名生命周期，可用于上层选择紧凑搜索入口。
+
 匹配采用 [React 的位置和类型规则](https://react.dev/learn/preserving-and-resetting-state)：在匹配父节点内按兄弟位置比较公开 type，根到叶深度优先遍历。同类型保留公开 ID 与旧 aaid；文本、bounds、状态和节点自身的原始属性变化记为更新。不同类型会删除整个旧子树并为新子树分配新的、不复用的公开 ID，后代 aaid 同时失效。新树自带的 aaid 不覆盖旧树身份。
 
 未引入业务 key，因此同位置同类型的列表行会保留身份，即使滑动后文本属于另一个商品。这遵循当前指定规则，不能据此认定是同一业务实体。aaid 不是新 XML 的匹配依据。

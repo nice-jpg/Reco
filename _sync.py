@@ -1,6 +1,25 @@
 """Positional, type-based DFS reconciliation of public region trees."""
 from copy import deepcopy
+from dataclasses import dataclass
 from itertools import zip_longest
+from types import MappingProxyType
+
+
+@dataclass(frozen=True)
+class SyncNodeStats:
+    """Change evidence for one surviving region, without descendant text.
+
+    Comparison size includes deleted nodes and the larger side of replacements.
+    Atomic regions represent newly inserted or replaced subtrees as a whole.
+    """
+
+    self_changed: bool
+    changed_count: int
+    compared_count: int
+    parent_id: int | None
+    children: tuple[int, ...]
+    atomic: bool = False
+    removed_count: int = 0
 
 
 def reconcile(old, new):
@@ -9,6 +28,7 @@ def reconcile(old, new):
     bundle = deepcopy(new.bundle)
     before, after = old.bundle.presentation, bundle.presentation
     mapping, ratios, changes, deleted = {}, {}, [], {}
+    stats = {}
     next_id = old._next_id
 
     def size(p, key):
@@ -27,41 +47,57 @@ def reconcile(old, new):
         for child in r['children']:
             remove(child, reason)
 
-    def insert(key):
+    def insert(key, parent, compared_count=None):
         nonlocal next_id
         mapping[key] = next_id
         ratios[next_id] = 1.0
         next_id += 1
         after.regions[key].pop('aaid', None)
         for child in after.regions[key]['children']:
-            insert(child)
+            insert(child, mapping[key])
+        count = size(after, key) if compared_count is None else compared_count
+        stats[mapping[key]] = SyncNodeStats(
+            True, count, count, parent,
+            tuple(mapping[c] for c in after.regions[key]['children']), atomic=True,
+        )
 
     def visit(a, b, parent):
         if a is None:
-            insert(b)
+            insert(b, parent)
             changes.append({'kind': 'added', 'id': mapping[b]})
-            return size(after, b)
+            return size(after, b), size(after, b)
         if b is None:
             remove(a, 'removed')
             changes.append({'kind': 'removed', 'id': a, 'anchor': parent})
-            return size(before, a)
+            return size(before, a), size(before, a)
         if before.details(a)['type'] != after.details(b)['type']:
             remove(a, 'type_changed')
-            insert(b)
+            count = max(size(before, a), size(after, b))
+            insert(b, parent, count)
             changes.append({'kind': 'replaced', 'id': mapping[b], 'old_id': a})
-            return max(size(before, a), size(after, b))
+            return count, count
         mapping[b] = a
         after.regions[b].pop('aaid', None)
         if 'aaid' in before.regions[a]:
             after.regions[b]['aaid'] = before.regions[a]['aaid']
         changed = attrs(before, a) != attrs(after, b) or before.regions[a]['bounds'] != after.regions[b]['bounds'] or before.regions[a]['state'] != after.regions[b]['state']
         count = int(changed)
+        compared, removed = 1, 0
         if changed:
             changes.append({'kind': 'updated', 'id': a})
         for ca, cb in zip_longest(before.regions[a]['children'], after.regions[b]['children']):
-            count += visit(ca, cb, a)
+            child_count, child_compared = visit(ca, cb, a)
+            count += child_count
+            compared += child_compared
+            if cb is None:
+                removed += child_count
         ratios[a] = min(1.0, count / size(before, a))
-        return count
+        stats[a] = SyncNodeStats(
+            changed, count, compared, parent,
+            tuple(mapping[c] for c in after.regions[b]['children']),
+            removed_count=removed,
+        )
+        return count, compared
 
     visit(0, 0, None)
     after.regions = {mapping[k]: {**r, 'children': [mapping[c] for c in r['children']]}
@@ -100,5 +136,6 @@ def reconcile(old, new):
     old._update_ratios = ratios
     old._aaid_to_id = {r['aaid']: k for k, r in after.regions.items() if 'aaid' in r}
     old.last_changes = changes
+    old.last_sync_stats = MappingProxyType(stats)
     old.last_change_root = change_root
     return bundle.node(change_root) if change_root is not None else None
