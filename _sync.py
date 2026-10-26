@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from itertools import zip_longest
 from types import MappingProxyType
 
+from ._view_update import view_update_ratios
+
 
 @dataclass(frozen=True)
 class SyncNodeStats:
@@ -129,11 +131,16 @@ def reconcile(old, new):
     for report in deleted.values():
         if 'aaid' in report:
             alias_errors[report['aaid']] = report
+    view_ratios: dict[int, float] = {
+        key: old._view_update_ratios.get(key, 0.0) for key in old._deleted_ids
+    }
+    view_ratios.update(view_update_ratios(before, new.bundle.presentation))
     old._bind(bundle)
     old._next_id = next_id
     old._deleted_ids = tombstones
     old._deleted_aaids = alias_errors
-    old._update_ratios = ratios
+    old._node_update_ratios = ratios
+    old._view_update_ratios = view_ratios
     old._aaid_to_id = {r['aaid']: k for k, r in after.regions.items() if 'aaid' in r}
     old.last_changes = changes
     old.last_sync_stats = MappingProxyType(stats)

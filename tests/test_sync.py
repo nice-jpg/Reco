@@ -21,19 +21,19 @@ class SyncTests(unittest.TestCase):
         old.update_aaid(2, '12')
         new = self.tree()
         self.assertIsNone(sync(old, new))
-        self.assertEqual(old.update_ratio(0), 0)
+        self.assertEqual(old.node_update_ratio(0), 0)
         self.assertEqual(old.select_aaid(12)['id'], 2)
         changed = self.tree(text='scrolled', bounds='[0,-20][100,80]')
         result = sync(old, changed)
         self.assertEqual(result['id'], 2)
         self.assertEqual(old.last_change_root, 2)
         self.assertEqual(old.select_aaid(12)['bounds'], [0,-20,100,80])
-        self.assertEqual(old.update_ratio(2), 1)
-        self.assertEqual(old.update_ratio(1), .5)
-        self.assertAlmostEqual(old.call('update_ratio', {'id': 0}), 1/3)
+        self.assertEqual(old.node_update_ratio(2), 1)
+        self.assertEqual(old.node_update_ratio(1), .5)
+        self.assertAlmostEqual(old.call('node_update_ratio', {'id': 0}), 1/3)
         self.assertEqual(changed.bundle.node(2).get('aaid'), None)
         self.assertIsNone(sync(old, self.tree(text='scrolled', bounds='[0,-20][100,80]')))
-        self.assertEqual(old.update_ratio(2), 0)
+        self.assertEqual(old.node_update_ratio(2), 0)
 
     def test_type_replacement_deletes_alias_and_never_reuses_id(self):
         old = self.tree()
@@ -41,14 +41,14 @@ class SyncTests(unittest.TestCase):
         result = sync(old, self.tree(kind='ImageView'))
         self.assertEqual(result['id'], 3)
         self.assertNotIn('aaid', result)
-        self.assertEqual(old.update_ratio(2), 1)
+        self.assertEqual(old.node_update_ratio(2), 1)
         error = old.select_aaid(12)
         self.assertIsNone(error['node'])
         self.assertEqual(error['error']['reason'], 'type_changed')
         sync(old, self.tree(kind='Button'))
         self.assertEqual(old.bundle.view(1)['regions'][0]['id'], 4)
-        self.assertEqual(old.update_ratio(2), 1)
-        self.assertEqual(old.update_ratio(3), 1)
+        self.assertEqual(old.node_update_ratio(2), 1)
+        self.assertEqual(old.node_update_ratio(3), 1)
         self.assertEqual(old.bundle.read(4)['entries'][0]['value'], 'first')
 
     def test_removal_lca_and_insertion_ratios(self):
@@ -57,11 +57,11 @@ class SyncTests(unittest.TestCase):
         old.update_aaid(3,'9')
         result=sync(old,self.tree())
         self.assertEqual(result['id'],1)
-        self.assertEqual(old.update_ratio(1),1/3)
+        self.assertEqual(old.node_update_ratio(1),1/3)
         self.assertEqual(old.select_aaid(9)['error']['reason'],'removed')
         result=sync(old,self.tree(text='updated',extra=extra*5))
         self.assertEqual(result['id'],1)
-        self.assertEqual(old.update_ratio(1),1)
+        self.assertEqual(old.node_update_ratio(1),1)
         self.assertEqual(old.bundle.view(1)['sub-regions'],6)
         self.assertTrue(all(c['id']!=3 for c in old.bundle.view(1)['regions']))
 
@@ -80,10 +80,10 @@ class SyncTests(unittest.TestCase):
 
     def test_unknown_ids_and_independent_sessions(self):
         old=self.tree();other=self.tree()
-        with self.assertRaises(ValueError):old.update_ratio(999)
-        with self.assertRaises(ValueError):old.update_ratio(True)
+        with self.assertRaises(ValueError):old.node_update_ratio(999)
+        with self.assertRaises(ValueError):old.node_update_ratio(True)
         with self.assertRaises(ValueError):sync(old,old)
-        self.assertEqual(other.update_ratio(0),0)
+        self.assertEqual(other.node_update_ratio(0),0)
 
     def test_real_scroll_sequences_keep_queries_consistent(self):
         from .test_page_tree import EXAMPLES
@@ -101,7 +101,7 @@ class SyncTests(unittest.TestCase):
                     left.pop('id');left.pop('aaid',None);right.pop('id')
                     self.assertEqual(left,right,str(file))
                     self.assertEqual(current.bundle.read(a)['entries'],fresh.bundle.read(b)['entries'])
-                    self.assertTrue(0<=current.update_ratio(a)<=1)
+                    self.assertTrue(0<=current.node_update_ratio(a)<=1)
                     ca=current.bundle.presentation.regions[a]['children']
                     cb=fresh.bundle.presentation.regions[b]['children']
                     self.assertEqual(len(ca),len(cb))
