@@ -14,6 +14,8 @@ limit defaults to -1 (all remaining entries); page_read max_chars also defaults 
 Follow every needed pagination cursor. page_read returns public item numbers and character ranges;
 join successive chunks of the same item in character order.
 Use page_node for region bounds and control state, not raw implementation attributes.
+Use page_nodes_at(x, y) for up to three public nodes from the deepest coordinate hit toward root.
+Coordinate hits are geometry hints, not proof of Android event dispatch; overlaps prefer deeper sources, then later XML order.
 Use update_aaid to assign session-local aliases, then select_aaid to retrieve page_node details.
 select_aaid accepts integers: assign canonical decimal strings such as "12" for searchable aliases.
 Aliases must be unique and are not persisted by save/load.
@@ -49,6 +51,8 @@ TOOLS = [
           "max_chars": {"type": "integer", "default": -1, "description": "-1 returns all remaining characters; otherwise a positive budget", "anyOf": [{"const": -1}, {"minimum": 1}]}}),
     spec("page_node", "Read the selected region's bounds and control state.",
          {"key": REGION}, required=("key",)),
+    spec("page_nodes_at", "Return a list of up to 3 page_node details from the deepest coordinate hit toward root; no hit returns []. Geometry hint only; overlap ties use later XML order.",
+         {"x": {"type": "integer"}, "y": {"type": "integer"}}, required=("x", "y")),
     spec("update_aaid", "Assign a unique session-local agent ID string to a public region; returns null.",
          {"id": {"type": "integer", "minimum": 0}, "value": {"type": "string"}},
          required=("id", "value")),
@@ -79,9 +83,15 @@ class PageSession:
         self.last_sync_stats = {}
         self.handlers = {"page_view": bundle.view, "page_catalog": bundle.catalog,
                          "page_read": bundle.read, "page_node": bundle.node,
+                         "page_nodes_at": self.page_nodes_at,
                          "update_aaid": self.update_aaid, "select_aaid": self.select_aaid,
                          "node_update_ratio": self.node_update_ratio,
                          "view_update_ratio": self.view_update_ratio}
+
+    def page_nodes_at(self, x: int, y: int) -> list[dict]:
+        """Query current snapshot geometry without performing a click."""
+        from ._hit_test import nodes_at
+        return nodes_at(self.bundle.presentation, x, y)
 
     def update_aaid(self, id: int, value: str) -> None:
         if type(id) is not int or not isinstance(value, str):

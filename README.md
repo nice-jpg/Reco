@@ -39,6 +39,16 @@ restored = PageSession.load("runs/meituan_takeout_food2/meituan_takeout_food2")
 | page_catalog | 结构快捷目录 |
 | page_read | 区域完整文本、描述、提示及公开证据编号 |
 | page_node | 区域 bounds 和控件状态 |
+| page_nodes_at | 查询整数坐标 x、y，返回从命中节点向根方向的前 3 个公开节点详情列表 |
+
+`page.page_nodes_at(x=50, y=80)` 或 `page.call("page_nodes_at", {"x": 50, "y": 80})`
+查询当前快照，不执行点击。返回格式为 `[page_node详情, 父区域详情, 祖父区域详情]`，
+不足 3 个时返回实际数量，无命中时返回 `[]`。沿公开区域树返回祖先，已合并的原始 XML
+节点不会重复出现。边界包含左、上边缘，不包含右、下边缘。
+命中基于原始节点 bounds，避免把合并区域之间的空隙当成叶子命中；祖先 bounds 会裁剪子节点，
+缺失 bounds 的节点不直接命中，但仍查询其后代。显式不可见节点及其后代不参与命中。
+多个节点重叠时选 XML 层级最深者，同深度选 XML 顺序靠后者。结果只用于提示点击位置的语义，
+不保证 Android 实际事件分发目标；返回字段与 `page_node` 相同，包含已有的 ID、摘要、bounds、状态和别名。
 
 `view/catalog/read` 的 `limit` 默认 `-1`，返回 offset 起全部剩余条目；正整数表示条目上限。`page_read.max_chars` 也默认 `-1`，不限制字符总数；显式正整数仍可控制输入预算。0 和其他负数无效。
 
