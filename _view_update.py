@@ -18,6 +18,12 @@ def clip(bounds: list[int] | None, viewport: list[int] | None) -> list[int] | No
             min(bounds[2], viewport[2]), min(bounds[3], viewport[3])]
 
 
+def local_text(regions: Regions, key: int) -> tuple[str, ...]:
+    """Compare owned text only; descendant summaries must not mark ancestors."""
+    return tuple(regions.nodes[source]['attributes'].get('text', '')
+                 for source in regions.regions[key]['sources'])
+
+
 def view_update_ratios(before: Regions, after: Regions) -> dict[int, float]:
     """Absolute visible-area change relative to old visible area, capped at one.
 
@@ -43,6 +49,8 @@ def view_update_ratios(before: Regions, after: Regions) -> dict[int, float]:
             children_change += visit(child, match, old_visible, new_visible)
         changed: int
         if replaced:
+            changed = old_area
+        elif local_text(before, old_id) != local_text(after, new_id):
             changed = old_area
         elif old_bounds != new_bounds:
             changed = abs(area(new_visible) - old_area)

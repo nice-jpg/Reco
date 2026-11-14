@@ -26,11 +26,12 @@ def test_absolute_visible_bounds_change(new_bounds, expected):
     assert old.node_update_ratio(2) == 1
 
 
-def test_text_only_is_node_change_and_sync_resets_both():
+def test_text_change_counts_old_visible_area_and_sync_resets_both():
     old = page(leaf())
     old.sync(page(leaf(text='b')))
     assert old.node_update_ratio(2) == 1
-    assert old.view_update_ratio(2) == 0
+    assert old.view_update_ratio(2) == 1
+    assert old.view_update_ratio(1) == .04
     old.sync(page(leaf(text='b')))
     assert old.node_update_ratio(2) == old.view_update_ratio(2) == 0
 
@@ -152,3 +153,29 @@ def test_visible_parent_change_excludes_child_contribution():
     old.sync(page(leaf('[0,0][10,20]'), bounds='[0,0][50,100]'))
     assert old.view_update_ratio(0) == old.view_update_ratio(1) == .5
     assert old.view_update_ratio(2) == .5
+
+
+@pytest.mark.parametrize('bounds,expected', [('[0,90][20,130]', .02), ('[0,110][20,150]', 0)])
+def test_text_change_respects_visibility(bounds, expected):
+    old = page(leaf(bounds, text='a'))
+    old.sync(page(leaf(bounds, text='b')))
+    assert old.view_update_ratio(1) == expected
+
+
+def test_parent_and_child_text_changes_are_not_double_counted():
+    old = page(leaf(text='a'))
+    new = page(leaf(text='b'))
+    for session, text in ((old, 'old'), (new, 'new')):
+        presentation = session.bundle.presentation
+        source = presentation.regions[1]['sources'][0]
+        presentation.nodes[source]['attributes']['text'] = text
+    old.sync(new)
+    assert old.view_update_ratio(1) == 1
+    assert old.view_update_ratio(0) == 1
+
+
+def test_text_change_takes_precedence_over_bounds_difference():
+    old = page(leaf())
+    old.sync(page(leaf('[0,0][10,20]', text='changed')))
+    assert old.view_update_ratio(2) == 1
+    assert old.view_update_ratio(1) == .04
